@@ -110,8 +110,9 @@ function [xmat,nover] = getnearquad_kern(obj, kern, eps, getnearquad, targinfo, 
     xmat = unpack_wnear(obj, rsc, wnear, opdims);
 
     if subtract
-        Asmth_over = smooth_sparse_quad(kernuse, targinfo, obj, rsc.row_ptr, rsc.col_ind, nover);
-        xmat = xmat - Asmth_over;
+        wsmth = smooth_sparse_quad(kernuse, targinfo, obj, rsc.row_ptr, rsc.col_ind, nover);
+        xmat = xmat - conv_rsc_to_spmat(obj, rsc.row_ptr, rsc.col_ind, wsmth, ...
+            kernel3d.rsc_interleave_full(opdims(1), opdims(2)));
     end
 
 
