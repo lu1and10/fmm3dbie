@@ -26,5 +26,5 @@ endif
 
 
 OMPLIBS = `gcc --print-file-name=libgomp.a`
-MFLAGS=-compatibleArrayDims -DMWF77_UNDERSCORE0 "CFLAGS=-std=gnu17 -Wno-implicit-function-declaration -fPIC" 
+MFLAGS=-largeArrayDims -DMWF77_UNDERSCORE0 "CFLAGS=-std=gnu17 -Wno-implicit-function-declaration -fPIC" 
 MEXLIBS = -lmex -lmat -lmx `gfortran --print-file-name libgfortran.a` `gcc --print-file-name libquadmath.a`
