@@ -489,10 +489,12 @@ failures = report(failures, label, 'eval blocks', e, 1e-13);
 end
 
 function failures = report(failures, label, desc, err, tol)
-if err > tol
+% a NaN error fails too
+failed = ~(err <= tol);
+if failed
     failures{end+1} = sprintf('%s %s err=%.2e', label, desc, err);
 end
-fprintf('  %-24s  %-22s  err=%.2e  [%s]\n', label, desc, err, ternary(err>tol,'FAIL','PASS'));
+fprintf('  %-24s  %-22s  err=%.2e  [%s]\n', label, desc, err, ternary(failed,'FAIL','PASS'));
 end
 
 function s = ternary(cond, a, b)
