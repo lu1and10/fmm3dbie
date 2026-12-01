@@ -9,6 +9,7 @@ test_getquad_sub_flags();
 test_getquad_corrections();
 test_getquad_corrections_pattern();
 test_getnearquad_kern();
+test_getnearquad_kern_block();
 test_kernel_order();
 test_radpp_corrections();
 
@@ -272,5 +273,34 @@ assert(all(isfinite(nonzeros(A))) && all(isfinite(nonzeros(Aref))), ...
     'getnearquad_kern: non-finite entries');
 err  = full(max(abs(A(:) - Aref(:)))) / max(abs(Aref(:)));
 assert(err < tol, 'getnearquad_kern: error %g', err);
+
+end
+
+
+function test_getnearquad_kern_block()
+% getnearquad_kern with a nonsymmetric 2x3 block kernel that needs target
+% normals, and a callback that returns the packed weights as one column.
+
+S     = geometries.sphere(1, 2, [0;0;0], 4, 1);
+eps   = 1e-6;
+nover = 7;
+tol   = 1e-11;
+toff  = struct('r', 1.05*S.r(:,1:60), 'n', S.n(:,1:60));
+M     = [1; 2];
+N     = [1 2 3];
+K     = M * kernel3d.lap3d('sp') * N;
+ws    = getfield(lap3d.dirichlet.get_quadrature_correction(S, eps, [1; 0], ...
+            toff, struct('format', 'rsc', 'iprime', 1)), 'wnear');
+ws    = ws(:).';                              % (1, nquad)
+coef  = reshape((M*N).', [], 1);              % row-major block entries
+gnq   = @(varargin) reshape(coef * ws, [], 1);
+
+A    = getnearquad_kern(S, K, eps, gnq, toff, struct('nover', nover));
+Aref = kron(kernel3d.getquad_corrections(kernel3d.lap3d('sp'), S, eps, ...
+           toff, nover), M*N);
+assert(all(isfinite(nonzeros(A))) && all(isfinite(nonzeros(Aref))), ...
+    'getnearquad_kern block: non-finite entries');
+err  = full(max(abs(A(:) - Aref(:)))) / max(abs(Aref(:)));
+assert(err < tol, 'getnearquad_kern block: error %g', err);
 
 end

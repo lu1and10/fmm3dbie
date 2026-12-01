@@ -105,11 +105,14 @@ function [xmat,nover] = getnearquad_kern(obj, kern, eps, getnearquad, targinfo, 
         if size(wnear, 1) == nquad
             wnear = wnear.';
         end
+        % the callback may also return the packed weights as one column
+        wnear = reshape(wnear, prod(opdims), nquad);
     end
 
     if subtract
-        % packed like wnear: rsc_interleave_full is row-major, as unpack_wnear
-        wsmth = smooth_sparse_quad(kernuse, targinfo, obj, rsc.row_ptr, rsc.col_ind, nover);
+        % packed like wnear: rsc_interleave_full is row-major, as unpack_wnear;
+        % pass the kernel itself, not kern.eval, so its target fields are kept
+        wsmth = smooth_sparse_quad(kern, targinfo, obj, rsc.row_ptr, rsc.col_ind, nover);
         wnear = wnear - wsmth;
     end
 
