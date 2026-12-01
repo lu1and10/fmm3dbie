@@ -179,7 +179,7 @@ M_tr = Ktr.eval(srcd,targd);
 M_D  = 0.7*kernel3d('h','d',zk).eval(srcd,targd);
 M_S  = 1.3*kernel3d('h','s',zk).eval(srcd,targd);
 failures = report(failures, 'helm trans_rep', 'eval blocks vs D, S', ...
-    max(norm(M_tr(:,1:2:end)-M_D,'fro')/norm(M_D,'fro'), norm(M_tr(:,2:2:end)-M_S,'fro')/norm(M_S,'fro')), 1e-13);
+    max([norm(M_tr(:,1:2:end)-M_D,'fro')/norm(M_D,'fro'), norm(M_tr(:,2:2:end)-M_S,'fro')/norm(M_S,'fro')], [], 'includenan'), 1e-13);
 
 % trans_sys
 Kts = kernel3d('h','trans_sys',zk,coe_22);
@@ -189,7 +189,7 @@ M_Dp = kernel3d('h','dp',zk).eval(srcd,targd);  M_Sp = kernel3d('h','sp',zk).eva
 e = max([norm(M_ts(1:2:end,1:2:end)-coe_22(1,1)*M_D, 'fro')/norm(coe_22(1,1)*M_D,'fro'), ...
          norm(M_ts(1:2:end,2:2:end)-coe_22(1,2)*M_S, 'fro')/norm(coe_22(1,2)*M_S,'fro'), ...
          norm(M_ts(2:2:end,1:2:end)-coe_22(2,1)*M_Dp,'fro')/norm(coe_22(2,1)*M_Dp,'fro'), ...
-         norm(M_ts(2:2:end,2:2:end)-coe_22(2,2)*M_Sp,'fro')/norm(coe_22(2,2)*M_Sp,'fro')]);
+         norm(M_ts(2:2:end,2:2:end)-coe_22(2,2)*M_Sp,'fro')/norm(coe_22(2,2)*M_Sp,'fro')], [], 'includenan');
 failures = report(failures, 'helm trans_sys', 'eval 2x2 blocks', e, 1e-13);
 
 % trans_sys_diff
@@ -203,7 +203,7 @@ M_Sp0= kernel3d('h','sp',zk ).eval(srcd,targd);  M_Sp1= kernel3d('h','sp',zk1).e
 f = max([norm(M_tsd(1:2:end,1:2:end)-(c0(1,1)*M_D0-c1(1,1)*M_D1),'fro')/norm(c0(1,1)*M_D0-c1(1,1)*M_D1,'fro'), ...
          norm(M_tsd(1:2:end,2:2:end)-(c0(1,2)*M_S0-c1(1,2)*M_S1),'fro')/norm(c0(1,2)*M_S0-c1(1,2)*M_S1,'fro'), ...
          norm(M_tsd(2:2:end,1:2:end)-(c0(2,1)*M_Dp0-c1(2,1)*M_Dp1),'fro')/norm(c0(2,1)*M_Dp0-c1(2,1)*M_Dp1,'fro'), ...
-         norm(M_tsd(2:2:end,2:2:end)-(c0(2,2)*M_Sp0-c1(2,2)*M_Sp1),'fro')/norm(c0(2,2)*M_Sp0-c1(2,2)*M_Sp1,'fro')]);
+         norm(M_tsd(2:2:end,2:2:end)-(c0(2,2)*M_Sp0-c1(2,2)*M_Sp1),'fro')/norm(c0(2,2)*M_Sp0-c1(2,2)*M_Sp1,'fro')], [], 'includenan');
 failures = report(failures, 'helm trans_sys_diff', 'eval 2x2 blocks', f, 1e-13);
 
 % x2trans_diff
@@ -475,24 +475,26 @@ end
 function failures = check_x2trans(failures, K2t, K_top, K_bot, src, targ, label)
 % Verify stacked x2trans: odd rows -> K_top, even rows -> K_bot.
 mat = K2t.eval(src,targ);
-e = max(norm(mat(1:2:end,:)-K_top.eval(src,targ),'fro')/norm(K_top.eval(src,targ),'fro'), ...
-        norm(mat(2:2:end,:)-K_bot.eval(src,targ),'fro')/norm(K_bot.eval(src,targ),'fro'));
+e = max([norm(mat(1:2:end,:)-K_top.eval(src,targ),'fro')/norm(K_top.eval(src,targ),'fro'), ...
+         norm(mat(2:2:end,:)-K_bot.eval(src,targ),'fro')/norm(K_bot.eval(src,targ),'fro')], [], 'includenan');
 failures = report(failures, label, 'eval blocks', e, 1e-14);
 end
 
 function failures = check_x2trans_diff(failures, K2t, K_top, K_bot, src, targ, label)
 % Like check_x2trans but K_top/K_bot are already difference kernels.
 mat = K2t.eval(src,targ);
-e = max(norm(mat(1:2:end,:)-K_top.eval(src,targ),'fro')/norm(K_top.eval(src,targ),'fro'), ...
-        norm(mat(2:2:end,:)-K_bot.eval(src,targ),'fro')/norm(K_bot.eval(src,targ),'fro'));
+e = max([norm(mat(1:2:end,:)-K_top.eval(src,targ),'fro')/norm(K_top.eval(src,targ),'fro'), ...
+         norm(mat(2:2:end,:)-K_bot.eval(src,targ),'fro')/norm(K_bot.eval(src,targ),'fro')], [], 'includenan');
 failures = report(failures, label, 'eval blocks', e, 1e-13);
 end
 
 function failures = report(failures, label, desc, err, tol)
-if err > tol
+% a NaN error fails too
+failed = ~(err <= tol);
+if failed
     failures{end+1} = sprintf('%s %s err=%.2e', label, desc, err);
 end
-fprintf('  %-24s  %-22s  err=%.2e  [%s]\n', label, desc, err, ternary(err>tol,'FAIL','PASS'));
+fprintf('  %-24s  %-22s  err=%.2e  [%s]\n', label, desc, err, ternary(failed,'FAIL','PASS'));
 end
 
 function s = ternary(cond, a, b)

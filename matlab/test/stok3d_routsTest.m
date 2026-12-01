@@ -76,6 +76,6 @@ tD = surferkerneval(S, kernel3d('stok3d', 'dtrac'), u(:), targ, eps);
 t = reshape(tS - tD, 3, []);
 
 tex = stoklet_t(targ);
-err = max(vecnorm(t - tex)) / max(vecnorm(tex));
+err = max(vecnorm(t - tex), [], 'includenan') / max(vecnorm(tex));
 fprintf('traction Green''s identity at distance %.0e: rel err %.2e\n', d, err);
 assert(err < 1e-4, 'traction Green''s identity failed (%.3e)', err);
