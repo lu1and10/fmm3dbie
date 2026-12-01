@@ -52,6 +52,12 @@ function [xmat,nover] = getnearquad_kern(obj, kern, eps, getnearquad, targinfo, 
         targinfo.r = obj.r;
         targinfo.patch_id = obj.patch_id;
         targinfo.uvs_targ = obj.uvs_targ;
+        % and the target fields a kernel3d declares, e.g. normals
+        if isa(kern, 'kernel3d')
+            for field = kern.targ_fields(:).'
+                targinfo.(field{1}) = obj.(field{1});
+            end
+        end
     end
 
     [ndtarg,ntarg] = size(targinfo.r(:,:));
@@ -82,7 +88,14 @@ function [xmat,nover] = getnearquad_kern(obj, kern, eps, getnearquad, targinfo, 
     for field = loc_field_use
         targdim.(field{1}) = targinfo.(field{1})(:,1);
     end
-    tmp = kernuse(struct('r',[0;0;0]),targdim);
+    % probe source at the origin, with the source fields a kernel3d declares
+    srcdim = struct('r', [0;0;0]);
+    if isa(kern, 'kernel3d')
+        for field = kern.src_fields(:).'
+            srcdim.(field{1}) = obj.(field{1})(:,1);
+        end
+    end
+    tmp = kernuse(srcdim, targdim);
     opdims = size(tmp);
 
     [srcvals,srccoefs,norders,ixyzs,iptype,~] = extract_arrays(obj);
@@ -105,11 +118,23 @@ function [xmat,nover] = getnearquad_kern(obj, kern, eps, getnearquad, targinfo, 
         if size(wnear, 1) == nquad
             wnear = wnear.';
         end
+        % the callback may also return the packed weights as one column
+        wnear = reshape(wnear, prod(opdims), nquad);
     end
 
     if subtract
-        % packed like wnear: rsc_interleave_full is row-major, as unpack_wnear
-        wsmth = smooth_sparse_quad(kernuse, targinfo, obj, rsc.row_ptr, rsc.col_ind, nover);
+        % Build the kernel from kern.eval as before (eval wrappers, custom
+        % kernels) with the probed opdims, and keep the field lists of a
+        % kernel3d so that e.g. target normals reach the smooth rule.
+        % wsmth is packed like wnear: rsc_interleave_full is row-major, as
+        % unpack_wnear.
+        ksm = kernel3d(kernuse);
+        ksm.opdims = opdims;
+        if isa(kern, 'kernel3d')
+            ksm.src_fields = kern.src_fields;
+            ksm.targ_fields = kern.targ_fields;
+        end
+        wsmth = smooth_sparse_quad(ksm, targinfo, obj, rsc.row_ptr, rsc.col_ind, nover);
         wnear = wnear - wsmth;
     end
 
