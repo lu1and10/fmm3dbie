@@ -31,7 +31,7 @@
       real *8, allocatable :: sig(:,:), p0(:,:), p1(:,:)
       real *8, allocatable :: pt0(:,:), pt1(:,:), rhs(:,:)
       real *8, allocatable :: soln0(:,:), soln1(:,:), errs(:)
-      real *8, allocatable :: wq9(:,:), wc9(:,:)
+      real *8, allocatable :: wq9(:,:), wc9(:,:), w1(:,:)
       real *8 dpars(3), xyz_in(3), xyz_out(3), force(3)
       real *8 uex(3), unum(3,1), gij, uvs_out(2,1)
       complex *16 zpars(1)
@@ -350,19 +350,23 @@
         npts, srccoefs, srcvals, int8_12, ntarg, targs, ipatch_id, &
         uvs_targ, eps, dpars, iquadtype, nnz_t, row_ptr_t, col_ind_t, &
         iquad_t, rfac0, nquad_t, novers, wc9)
+!  reference: subtract the smooth rule from each entry on its own
+!  (nker = 1), not with the stride of the routine under test
       fker => st3d_combtrac
-      nker9 = 9
       do i = 1,3
         do j = 1,3
           ijloc9(1,3*(i-1)+j) = i
           ijloc9(2,3*(i-1)+j) = j
         enddo
       enddo
+      allocate(w1(1,nquad_t))
       do i = 1,9
+        w1(1,1:nquad_t) = wq9(i,1:nquad_t)
         call dgetnearquadsub(npatches, norders, ixyzs, iptype, npts, &
           srccoefs, srcvals, int8_12, ntarg, targs, novers, fker, &
           int8_2, dpars, int8_0, zpars, int8_2, ijloc9(1,i), nnz_t, &
-          row_ptr_t, col_ind_t, iquad_t, nquad_t, nker9, i, wq9)
+          row_ptr_t, col_ind_t, iquad_t, nquad_t, int8_1, int8_1, w1)
+        wq9(i,1:nquad_t) = w1(1,1:nquad_t)
       enddo
       call report_ddiff('stok_combtrac corrections, 9 entries*', &
         9*nquad_t, wq9, wc9, 1.0d-14, nsuccess)
@@ -377,7 +381,8 @@
       subroutine report_ddiff(str, n, a, b, tol, nsuccess)
 !
 !  Prints the relative max norm difference of a and b, and
-!  increments nsuccess if it is below tol.
+!  increments nsuccess if it is below tol. Any NaN or Inf in a or b
+!  fails, since maxval can skip NaN.
 !
       implicit none
       character (len=*), intent(in) :: str
@@ -387,6 +392,8 @@
       real *8 err
 
       err = maxval(abs(a-b))/maxval(abs(a))
+      if (.not. (all(abs(a) .le. huge(err)) .and. &
+          all(abs(b) .le. huge(err)))) err = huge(err)
       call prin2(str, err, 1)
       if (err.lt.tol) nsuccess = nsuccess + 1
 
