@@ -105,11 +105,23 @@ function [xmat,nover] = getnearquad_kern(obj, kern, eps, getnearquad, targinfo, 
         if size(wnear, 1) == nquad
             wnear = wnear.';
         end
+        % the callback may also return the packed weights as one column
+        wnear = reshape(wnear, prod(opdims), nquad);
     end
 
     if subtract
-        % packed like wnear: rsc_interleave_full is row-major, as unpack_wnear
-        wsmth = smooth_sparse_quad(kernuse, targinfo, obj, rsc.row_ptr, rsc.col_ind, nover);
+        % Build the kernel from kern.eval as before (eval wrappers, custom
+        % kernels) with the probed opdims, and keep the field lists of a
+        % kernel3d so that e.g. target normals reach the smooth rule.
+        % wsmth is packed like wnear: rsc_interleave_full is row-major, as
+        % unpack_wnear.
+        ksm = kernel3d(kernuse);
+        ksm.opdims = opdims;
+        if isa(kern, 'kernel3d')
+            ksm.src_fields = kern.src_fields;
+            ksm.targ_fields = kern.targ_fields;
+        end
+        wsmth = smooth_sparse_quad(ksm, targinfo, obj, rsc.row_ptr, rsc.col_ind, nover);
         wnear = wnear - wsmth;
     end
 
