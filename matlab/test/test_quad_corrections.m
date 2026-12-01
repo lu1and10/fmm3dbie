@@ -9,6 +9,7 @@ test_getquad_sub_flags();
 test_getquad_corrections();
 test_getquad_corrections_pattern();
 test_getnearquad_kern();
+test_getnearquad_kern_block();
 test_kernel_order();
 test_radpp_corrections();
 
@@ -266,11 +267,105 @@ K     = kernel3d.lap3d('s');
 gnq   = @(varargin) getfield(lap3d.dirichlet.get_quadrature_correction( ...
             S, eps, [1; 0], S, struct('format', 'rsc')), 'wnear');
 
+Aref = kernel3d.getquad_corrections(K, S, eps, S, nover);
+
+% the kernel3d itself, an eval wrapper, and a kernel3d with only eval set
+Ke = kernel3d();
+Ke.eval = K.eval;
+kerns = {K, struct('eval', K.eval), Ke};
+for k = 1:numel(kerns)
+    A   = getnearquad_kern(S, kerns{k}, eps, gnq, [], struct('nover', nover));
+    assert(all(isfinite(nonzeros(A))) && all(isfinite(nonzeros(Aref))), ...
+        'getnearquad_kern: case %d, non-finite entries', k);
+    err = full(max(abs(A(:) - Aref(:)))) / max(abs(Aref(:)));
+    assert(err < tol, 'getnearquad_kern: case %d, error %g', k, err);
+end
+
+% kernels that need source normals (d) or target normals (sp), with the
+% default self targets
+types = {'d', 'sp'};
+dpars = {[0; 1], [1; 0]};
+iprime = {0, 1};
+for k = 1:numel(types)
+    K   = kernel3d.lap3d(types{k});
+    gnq = @(varargin) getfield(lap3d.dirichlet.get_quadrature_correction( ...
+              S, eps, dpars{k}, S, struct('format', 'rsc', 'iprime', ...
+              iprime{k})), 'wnear');
+    A    = getnearquad_kern(S, K, eps, gnq, [], struct('nover', nover));
+    Aref = kernel3d.getquad_corrections(K, S, eps, S, nover);
+    assert(all(isfinite(nonzeros(A))) && all(isfinite(nonzeros(Aref))), ...
+        'getnearquad_kern: %s, non-finite entries', types{k});
+    err = full(max(abs(A(:) - Aref(:)))) / max(abs(Aref(:)));
+    assert(err < tol, 'getnearquad_kern: %s, error %g', types{k}, err);
+end
+
+% one off-surface target whose normal is given as a row (1, 3)
+K    = kernel3d.lap3d('sp');
+t1   = struct('r', 1.05*S.r(:,1), 'n', S.n(:,1));
+gnq  = @(varargin) getfield(lap3d.dirichlet.get_quadrature_correction( ...
+           S, eps, [1; 0], t1, struct('format', 'rsc', 'iprime', 1)), 'wnear');
+A    = getnearquad_kern(S, K, eps, gnq, struct('r', t1.r, 'n', t1.n.'), ...
+           struct('nover', nover));
+Aref = kernel3d.getquad_corrections(K, S, eps, t1, nover);
+assert(nnz(Aref) > 0, 'getnearquad_kern: one target, no near patches');
+assert(all(isfinite(nonzeros(A))) && all(isfinite(nonzeros(Aref))), ...
+    'getnearquad_kern: one target, non-finite entries');
+err  = full(max(abs(A(:) - Aref(:)))) / max(abs(Aref(:)));
+assert(err < tol, 'getnearquad_kern: one target, error %g', err);
+
+% raw weights (subtract = false) for a custom kernel whose declared target
+% field has neither point layout, a (2, 2, ntarg) metric
+t3 = struct('r', 1.05*S.r(:,1:3), 'metric', reshape(1:12, 2, 2, 3));
+Km = kernel3d();
+Km.eval = @(s,t) zeros(size(t.r,2), size(s.r,2)) + t.metric(1,1,1);
+Km.targ_fields = {'metric'};
+gnq  = @(varargin) ones(1, varargin{end});
+A    = getnearquad_kern(S, Km, eps, gnq, t3, struct('subtract', false));
+rsc  = getnear(S, t3);
+Aref = conv_rsc_to_spmat(S, rsc.row_ptr, rsc.col_ind, ...
+           ones(1, rsc.iquad(end)-1));
+assert(isequal(A, Aref), 'getnearquad_kern: raw weights with a metric field');
+
+% a target field stored one row per point, mean_curv (npts, 1)
+K    = kernel3d.belpde('rlb');
+gnq  = @(varargin) getfield(belpde.get_quadrature_correction(S, 'rlb', ...
+           K.zk, eps, S, struct('format', 'rsc')), 'wnear');
 A    = getnearquad_kern(S, K, eps, gnq, [], struct('nover', nover));
 Aref = kernel3d.getquad_corrections(K, S, eps, S, nover);
 assert(all(isfinite(nonzeros(A))) && all(isfinite(nonzeros(Aref))), ...
-    'getnearquad_kern: non-finite entries');
+    'getnearquad_kern: rlb, non-finite entries');
 err  = full(max(abs(A(:) - Aref(:)))) / max(abs(Aref(:)));
-assert(err < tol, 'getnearquad_kern: error %g', err);
+assert(err < tol, 'getnearquad_kern: rlb, error %g', err);
+
+end
+
+
+function test_getnearquad_kern_block()
+% getnearquad_kern with a nonsymmetric 2x3 block kernel that needs target
+% normals, and a callback that returns the packed weights as one column.
+
+S     = geometries.sphere(1, 2, [0;0;0], 4, 1);
+eps   = 1e-6;
+nover = 7;
+tol   = 1e-11;
+toff  = struct('r', 1.05*S.r(:,1:60), 'n', S.n(:,1:60));
+M     = [1; 5];                               % M*N: six distinct entries
+N     = [1 2 3];
+K     = M * kernel3d.lap3d('sp') * N;
+ws    = getfield(lap3d.dirichlet.get_quadrature_correction(S, eps, [1; 0], ...
+            toff, struct('format', 'rsc', 'iprime', 1)), 'wnear');
+ws    = ws(:).';                              % (1, nquad)
+coef  = reshape((M*N).', [], 1);              % row-major block entries
+gnq   = @(varargin) reshape(coef * ws, [], 1);
+
+A    = getnearquad_kern(S, K, eps, gnq, toff, struct('nover', nover));
+Aref = kron(kernel3d.getquad_corrections(kernel3d.lap3d('sp'), S, eps, ...
+           toff, nover), M*N);
+assert(isequal(size(A), size(Aref)), 'getnearquad_kern block: size %s', ...
+    mat2str(size(A)));
+assert(all(isfinite(nonzeros(A))) && all(isfinite(nonzeros(Aref))), ...
+    'getnearquad_kern block: non-finite entries');
+err  = full(max(abs(A(:) - Aref(:)))) / max(abs(Aref(:)));
+assert(err < tol, 'getnearquad_kern block: error %g', err);
 
 end
